@@ -1283,4 +1283,30 @@ class Test_WP_Object_Cache extends WP_UnitTestCase {
 			'null'         => [ null ],
 		];
 	}
+
+	/**
+	 * Including the drop-in again, as happens when it is activated as a
+	 * regular plugin after WordPress has already loaded an object cache,
+	 * must not fatal with a function redeclaration. Instead it should
+	 * register an explanatory admin notice and self-deactivation.
+	 */
+	public function test_including_dropin_as_plugin_does_not_fatal() {
+		// wp_cache_add() already exists in this environment, which is the
+		// plugin-activation scenario. Before the guard, this include
+		// fatally redeclared wp_cache_add().
+		include dirname( __DIR__ ) . '/object-cache.php';
+
+		$this->assertNotFalse( has_action( 'all_admin_notices', 'wp_memcached_dropin_notice' ) );
+		$this->assertNotFalse( has_action( 'admin_init', 'wp_memcached_deactivate_plugin_copy' ) );
+
+		ob_start();
+		wp_memcached_dropin_notice();
+		$notice = ob_get_clean();
+
+		$this->assertStringContainsString( 'not a regular plugin', $notice );
+		$this->assertStringContainsString( 'wp-content', $notice );
+
+		remove_action( 'all_admin_notices', 'wp_memcached_dropin_notice' );
+		remove_action( 'admin_init', 'wp_memcached_deactivate_plugin_copy' );
+	}
 }
